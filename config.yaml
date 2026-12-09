@@ -1,0 +1,19 @@
+# corrpipe 設定ファイル。分析の選択はすべてここに書く(実行時に出力フォルダへコピーされる)
+ssdse:
+  path: C:/Users/omoch/Downloads/SSDSE-D-2023.xlsx
+
+output_dir: out
+
+criteria: [MB021]          # 基準変数(PC学習率)
+highlight: [MC00, MG16]    # 散布図・レポートで個別に表示する目的変数
+sexes: ["0_総数", "1_男", "2_女"]
+
+resample:
+  bootstrap: 5000
+  permutation: 5000
+  seed: 20261203
+
+exclusion:
+  min_valid: 40            # 有効値がこれ未満の列は除外(理由はログに記録)
+
+alpha: 0.05

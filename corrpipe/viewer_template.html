@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>県別 相関ビューア</title>
+<style>
+:root{
+  color-scheme:light;
+  --page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;
+  --grid:#e1e0d9;--axis:#c3c2b7;--hair:rgba(11,11,11,.12);--wash:rgba(11,11,11,.045);
+  --s1:#2a78d6;--s2:#eb6834;--s3:#1baf7a;--pos:#e34948;--neg:#2a78d6;--mid:#f0efec;--ok:#006300;
+  --dot:#8d9bb0;
+}
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --page:#0d0d0d;--surface:#1a1a19;--ink:#fff;--ink2:#c3c2b7;--muted:#898781;
+  --grid:#2c2c2a;--axis:#383835;--hair:rgba(255,255,255,.14);--wash:rgba(255,255,255,.06);
+  --s1:#3987e5;--s2:#d95926;--s3:#199e70;--pos:#e66767;--neg:#3987e5;--mid:#383835;--ok:#0ca30c;
+  --dot:#6b7788;
+}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.6 "Yu Gothic UI","Meiryo UI",system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+
+/* ---- 上部バー ---- */
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;padding:14px 28px;background:var(--surface);border-bottom:1px solid var(--hair)}
+.top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.02em}
+.top p{margin:0;color:var(--ink2);font-size:12.5px}
+.top .sp{flex:1}
+.field{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink2)}
+select{padding:5px 28px 5px 9px;border:1px solid var(--hair);border-radius:6px;background:var(--surface);max-width:300px}
+.seg{display:inline-flex;border:1px solid var(--hair);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 14px;cursor:pointer;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--hair)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--surface);font-weight:600}
+
+/* ---- 本体 ---- */
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;max-width:1500px;margin:0 auto;background:var(--surface);min-height:calc(100vh - 62px)}
+@media(max-width:1000px){.wrap{grid-template-columns:1fr}.insp{border-left:0!important;border-top:1px solid var(--hair)}}
+.main{padding:0 28px 28px;min-width:0}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--hair);margin:0 -28px 18px;padding:0 28px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:13px 16px 11px;cursor:pointer;color:var(--ink2);border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--s1)}
+.tabs button small{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.help{color:var(--ink2);margin:0 0 14px;max-width:70ch}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px 18px;margin-bottom:14px;align-items:end}
+.controls .field{flex-direction:column;align-items:flex-start;gap:3px}
+.controls .field>span{font-size:12px;color:var(--muted)}
+.controls select{width:100%;max-width:none}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px;align-items:center}
+.chips>span{font-size:12px;color:var(--muted);margin-right:2px}
+.chip{border:1px solid var(--hair);background:transparent;border-radius:999px;padding:2px 11px;cursor:pointer;font-size:12.5px;color:var(--ink2)}
+.chip[aria-pressed=true]{background:var(--s1);border-color:var(--s1);color:#fff}
+.verdict{margin:0 0 6px;padding:2px 0 2px 14px;border-left:4px solid var(--s1)}
+.verdict b.t{font-size:16px}
+.verdict .sub{color:var(--ink2);font-size:12.5px}
+.stage{position:relative}
+svg.plot{width:100%;height:auto;display:block;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);padding:7px 10px;border-radius:6px;font-size:12.5px;line-height:1.5;opacity:0;transition:opacity .08s;max-width:280px;z-index:5}
+.keys{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:12px;color:var(--ink2);margin:8px 0 0;align-items:center}
+.ramp{display:inline-block;width:110px;height:9px;border-radius:2px;vertical-align:middle;margin:0 6px}
+.note{font-size:12px;color:var(--muted);margin:12px 0 0;max-width:80ch}
+h2{font-size:14px;margin:26px 0 8px;font-weight:700}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+@media(max-width:1200px){.two{grid-template-columns:1fr}}
+
+/* ---- 表 ---- */
+.tbl{overflow:auto;max-height:420px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--grid)}
+th:first-child,td:first-child{text-align:left}
+th{position:sticky;top:0;background:var(--surface);font-weight:600;color:var(--ink2);cursor:pointer;border-bottom:1px solid var(--hair)}
+tr[data-i],tr[data-c]{cursor:pointer}
+tr[data-i]:hover,tr[data-c]:hover{background:var(--wash)}
+tr.sel td{background:var(--wash);font-weight:600}
+.tag{font-size:11px;padding:0 7px;border-radius:9px;border:1px solid var(--hair);color:var(--ink2);margin-left:4px}
+.tag.ok{border-color:var(--ok);color:var(--ok)}
+.btn{border:1px solid var(--hair);background:transparent;border-radius:6px;padding:5px 12px;cursor:pointer;color:var(--ink2)}
+.btn:hover{background:var(--wash)}
+
+/* ---- 右ペイン ---- */
+.insp{border-left:1px solid var(--hair);padding:18px 22px 28px;background:var(--surface)}
+.insp h2:first-child{margin-top:0}
+.insp .name{font-size:22px;font-weight:700;margin:4px 0 0;line-height:1.2}
+.insp .meta{color:var(--muted);font-size:12.5px}
+.who{display:flex;gap:8px;margin:10px 0 4px}
+.who select{flex:1;min-width:0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+.row{padding:9px 0;border-top:1px solid var(--grid)}
+.row .l{font-size:12px;color:var(--ink2)}
+.row .v{display:flex;align-items:baseline;gap:8px}
+.row .v b{font-size:20px;font-weight:700}
+.row .v span{font-size:12.5px;color:var(--ink2)}
+.strip{display:block;width:100%;height:14px;margin-top:3px}
+.near{display:grid;grid-template-columns:1fr 70px;gap:3px 10px;align-items:center;font-size:13px}
+.near button{background:none;border:0;padding:2px 0;text-align:left;cursor:pointer;color:var(--ink)}
+.near button:hover{text-decoration:underline}
+.bar{height:6px;background:var(--grid);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--s1)}
+.loads{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:2px 10px;align-items:center;font-size:12.5px}
+.loads button{background:none;border:0;text-align:left;padding:2px 0;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.loads button:hover{text-decoration:underline}
+.lb{position:relative;height:9px}.lb i{position:absolute;top:0;height:100%}
+.lb:before{content:"";position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--axis)}
+.checks{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--ink2)}
+.checks label{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+.modebar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:0 0 12px}
+.modebar>span{font-size:12px;color:var(--muted)}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:0 0 10px}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+svg.view3{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:var(--surface);border:1px solid var(--hair);border-radius:8px}
+svg.view3:active{cursor:grabbing}
+[hidden]{display:none!important}
+</style></head><body>
+
+<div class="top">
+  <h1>県別 相関ビューア</h1>
+  <p>パソコン学習とスポーツ ― 47都道府県のデータを多方向から見る</p>
+  <span class="sp"></span>
+  <div class="field">性別<span class="seg" id="sexSeg" role="group" aria-label="性別"></span></div>
+</div>
+
+<div class="wrap">
+<div class="main">
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <!-- ① 散布図 -->
+  <section id="v-scatter">
+    <p class="help">1つの点が1つの県です。横軸・縦軸に加えて、<b>円の大きさ</b>と<b>色</b>にも項目を割り当てると、4項目を同時に見られます。点をクリックすると右に詳細が出ます。</p>
+    <div class="controls">
+      <label class="field"><span>横軸</span><select id="xSel"></select></label>
+      <label class="field"><span>縦軸</span><select id="ySel"></select></label>
+      <label class="field"><span>円の大きさ</span><select id="sizeSel"></select></label>
+      <label class="field"><span>色の濃さ</span><select id="colSel"></select></label>
+    </div>
+    <div class="chips" id="regChips"></div>
+    <div class="verdict" id="verdict"></div>
+    <div class="stage"><svg class="plot" id="plot" viewBox="0 0 800 520" role="img" aria-label="散布図"></svg><div class="tip" id="tip1"></div></div>
+    <div class="keys" id="keys"></div>
+    <p class="note">都道府県ごとの平均値の関係です。「その県の人が個人としてどうか」や、原因と結果までは、これだけでは言えません。</p>
+    <h2>横軸の項目と関係が強い項目</h2>
+    <div class="seg" id="rankSeg" role="group"><button data-k="pos" aria-pressed="true">正の関係が強い順</button><button data-k="neg" aria-pressed="false">負の関係が強い順</button></div>
+    <div class="tbl" style="margin-top:8px;max-height:300px"><table id="rankTbl"></table></div>
+    <p class="note">「補正後も有意」は、多数の項目を調べたことによる偶然を差し引いても残った関係です(横軸が設定の基準変数のときだけ表示)。</p>
+  </section>
+
+  <!-- ② 立体(3D) -->
+  <section id="v-3d" hidden>
+    <p class="help">点が1つの県です。<b>ドラッグで回転</b>、ホイールで拡大・縮小、点をクリックで県を選べます。点から床へ伸びる細い線は、奥行きと位置を読み取るための目印です。</p>
+    <div class="modebar"><span>3つの軸に使うもの</span><div class="seg" id="mode3" role="group"><button data-m="vars">項目を3つ選ぶ</button><button data-m="pca">県の地図(全項目の要約 第1〜3軸)</button></div></div>
+    <div class="controls" id="c3vars">
+      <label class="field"><span>X軸(横)</span><select id="x3Sel"></select></label>
+      <label class="field"><span>Y軸(縦)</span><select id="y3Sel"></select></label>
+      <label class="field"><span>Z軸(奥行き)</span><select id="z3Sel"></select></label>
+      <label class="field"><span>円の大きさ</span><select id="size3Sel"></select></label>
+      <label class="field"><span>色の濃さ</span><select id="col3Sel"></select></label>
+    </div>
+    <div class="controls" id="c3pca" hidden>
+      <label class="field"><span>色の濃さ</span><select id="pcaCol3Sel"></select></label>
+    </div>
+    <div class="chips" id="regChips4"></div>
+    <div class="btnrow">
+      <span style="font-size:12px;color:var(--muted)">視点</span>
+      <button class="btn" data-v="iso">斜め</button><button class="btn" data-v="front">正面(X-Y)</button><button class="btn" data-v="top">真上(X-Z)</button><button class="btn" data-v="side">真横(Z-Y)</button>
+      <button class="btn" id="autoBtn" aria-pressed="false">自動で回す</button>
+      <button class="btn" id="dropBtn" aria-pressed="true">床への線</button>
+      <button class="btn" id="allBtn" aria-pressed="false">県名をすべて表示</button>
+    </div>
+    <div class="stage"><svg class="plot view3" id="v3" viewBox="0 0 800 620" tabindex="0" role="img" aria-label="立体散布図。矢印キーで回転、プラスとマイナスで拡大縮小"></svg><div class="tip" id="tip4"></div></div>
+    <div class="keys" id="keys3"></div>
+    <p class="note">ドラッグが苦手なときは、図をクリックして矢印キーでも回せます。正面・真上・真横に合わせると、2次元の散布図と同じ見え方になります。</p>
+  </section>
+
+  <!-- ③ 県の地図 -->
+  <section id="v-pca" hidden>
+    <p class="help">約100項目すべてを使って、<b>似ている県を近くに</b>並べた地図です。距離が近い県ほど、全体の傾向が似ています。軸の意味は右の「軸をつくっている項目」で分かります。</p>
+    <div class="controls">
+      <label class="field"><span>色の濃さ</span><select id="pcaColSel"></select></label>
+      <div class="field"><span>地図に使う項目の分野</span><div class="checks" id="pcaCats"></div></div>
+      <label class="checks"><input type="checkbox" id="pcaFine"> 細かい項目(英語・サッカーなど)も使う</label>
+    </div>
+    <div class="chips" id="regChips2"></div>
+    <div class="stage"><svg class="plot" id="pca" viewBox="0 0 800 520" role="img" aria-label="県の地図"></svg><div class="tip" id="tip2"></div></div>
+    <div class="keys" id="pcaKeys"></div>
+    <h2>軸をつくっている項目</h2>
+    <div class="two" id="loads"></div>
+    <p class="note" id="pcaNote"></p>
+  </section>
+
+  <!-- ③ 平行座標 -->
+  <section id="v-par" hidden>
+    <p class="help">選んだ複数の項目を横に並べ、<b>県ごとに1本の線</b>でつないでいます。各軸の上端が最大、下端が最小です。線が束になる項目は同じ向きに動いています。</p>
+    <div class="controls">
+      <label class="field"><span>項目を追加</span><select id="axAdd"></select></label>
+      <button class="btn" id="axReset" style="align-self:end">初期の項目に戻す</button>
+    </div>
+    <div class="chips" id="regChips3"></div>
+    <div class="stage"><svg class="plot" id="par" viewBox="0 0 800 460" role="img" aria-label="平行座標"></svg><div class="tip" id="tip3"></div></div>
+    <p class="note">軸の名前の右の × で項目を外せます。線にカーソルを当てると県名が出ます。</p>
+    <h2>選んだ項目どうしの相関</h2>
+    <svg class="plot" id="heat" viewBox="0 0 800 400" role="img" aria-label="相関ヒートマップ"></svg>
+    <p class="note">赤は同じ向き、青は逆向きの関係です。マスをクリックすると、その2項目の散布図を開きます。</p>
+  </section>
+
+  <!-- ④ 表 -->
+  <section id="v-table" hidden>
+    <p class="help">いま散布図で選んでいる項目の値と順位の一覧です。見出しをクリックすると並べ替えられます。</p>
+    <div style="margin-bottom:8px"><button class="btn" id="csvBtn">この表をCSVで保存</button></div>
+    <div class="tbl"><table id="prefTbl"></table></div>
+  </section>
+</div>
+
+<aside class="insp" id="insp" aria-live="polite"></aside>
+</div>
+
+<script>
+const D = __DATA__;
+const $ = id => document.getElementById(id);
+const DEF_AXES = ["MB021", "MC00", "MG16", "MD00", "ME00", "MF00", "MG01"];
+const has = c => D.vars.some(v => v.code === c);
+const S = {
+  sex: D.sexes[0].key, x: D.defaults.x, y: D.defaults.y, size: "", color: "", pref: null, cmp: null,
+  region: null, tab: "scatter", rank: "pos", sortKey: "x", sortDir: -1,
+  pcaCats: new Set(Object.keys(D.cats).filter(k => k !== "MA")), pcaFine: false, pcaColor: D.defaults.y,
+  axes: DEF_AXES.filter(has).slice(0), pcaCache: null,
+  z: has("MG01") ? "MG01" : D.vars[0].code, mode3: "vars"
+};
+if (!S.axes.includes(S.x)) S.axes.unshift(S.x);
+if (!S.axes.includes(S.y)) S.axes.splice(1, 0, S.y);
+
+/* ---------- 基本関数 ---------- */
+const info = c => D.vars.find(v => v.code === c);
+const label = c => (info(c) || {label: c}).label;
+const vals = c => D.vals[S.sex][c];
+const sh = n => n === "北海道" ? n : n.slice(0, -1);
+const fmt = (v, d = 1) => v == null ? "—" : Number(v).toFixed(d);
+const trunc = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+const esc = t => String(t).replace(/[&<>"]/g, m => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[m]));
+const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const SEQ_L = ["#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#2a78d6", "#1c5cab", "#0d366b"];
+const SEQ_D = ["#184f95", "#1c5cab", "#256abf", "#3987e5", "#6da7ec", "#9ec5f4", "#cde2fb"];
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function seq(t) {
+  const R = dark() ? SEQ_D : SEQ_L, k = Math.max(0, Math.min(1, t)) * (R.length - 1), i = Math.min(R.length - 2, Math.floor(k)), f = k - i;
+  const a = hex(R[i]), b = hex(R[i + 1]);
+  return "rgb(" + a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(",") + ")";
+}
+const rampCss = () => "linear-gradient(90deg," + (dark() ? SEQ_D : SEQ_L).join(",") + ")";
+const range = a => { const v = a.filter(x => x != null); return [Math.min(...v), Math.max(...v)]; };
+const norm = (a) => { const [lo, hi] = range(a); return a.map(v => v == null ? null : hi === lo ? .5 : (v - lo) / (hi - lo)); };
+function pearson(a, b) {
+  let n = 0, sa = 0, sb = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] != null && b[i] != null) { n++; sa += a[i]; sb += b[i]; }
+  if (n < 3) return {r: NaN, n};
+  const ma = sa / n, mb = sb / n; let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < a.length; i++) if (a[i] != null && b[i] != null) { const u = a[i] - ma, v = b[i] - mb; sxy += u * v; sxx += u * u; syy += v * v; }
+  return {r: sxy / Math.sqrt(sxx * syy), n, ma, mb, sxy, sxx};
+}
+const ci = (r, n) => { const z = Math.atanh(Math.max(-.999999, Math.min(.999999, r))), se = 1 / Math.sqrt(n - 3); return [Math.tanh(z - 1.96 * se), Math.tanh(z + 1.96 * se)]; };
+function describe(r, lo, hi) {
+  const a = Math.abs(r);
+  if (a < .2) return "関係はほとんどありません";
+  const st = a >= .7 ? "強い" : a >= .4 ? "中くらいの" : "弱い";
+  const dir = r > 0 ? "正の関係(横軸が高い県ほど、縦軸も高い)" : "負の関係(横軸が高い県ほど、縦軸は低い)";
+  return st + dir + (lo < 0 && hi > 0 ? "。ただし幅が 0 をまたぐので、関係があるとは断定できません" : "");
+}
+function ranks(arr) {
+  const idx = arr.map((v, i) => [v, i]).filter(p => p[0] != null).sort((a, b) => b[0] - a[0]);
+  const out = new Array(arr.length).fill(null); idx.forEach((p, k) => out[p[1]] = k + 1); return out;
+}
+const regionOf = i => D.regions[i];
+
+/* ---------- 主成分分析(47×47 の Gram 行列をヤコビ法で固有分解) ---------- */
+function eigSym(A0, n) {
+  const A = A0.map(r => Float64Array.from(r)), V = Array.from({length: n}, (_, i) => { const r = new Float64Array(n); r[i] = 1; return r; });
+  for (let sw = 0; sw < 80; sw++) {
+    let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += A[p][q] * A[p][q];
+    if (off < 1e-20) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      if (Math.abs(A[p][q]) < 1e-14) continue;
+      const th = (A[q][q] - A[p][p]) / (2 * A[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const a = A[k][p], b = A[k][q]; A[k][p] = c * a - s * b; A[k][q] = s * a + c * b; }
+      for (let k = 0; k < n; k++) { const a = A[p][k], b = A[q][k]; A[p][k] = c * a - s * b; A[q][k] = s * a + c * b; }
+      for (let k = 0; k < n; k++) { const a = V[k][p], b = V[k][q]; V[k][p] = c * a - s * b; V[k][q] = s * a + c * b; }
+    }
+  }
+  const ord = [...Array(n).keys()].sort((a, b) => A[b][b] - A[a][a]);
+  return {val: ord.map(i => A[i][i]), vec: ord.map(i => V.map(r => r[i]))};
+}
+function pcaCodes() {
+  return D.vars.filter(v => S.pcaCats.has(v.cat) && (S.pcaFine || !v.fine)).map(v => v.code);
+}
+function computePCA() {
+  const key = [S.sex, [...S.pcaCats].sort().join(), S.pcaFine].join("|");
+  if (S.pcaCache && S.pcaCache.key === key) return S.pcaCache;
+  const codes = pcaCodes(), n = D.prefs.length, cols = [];
+  for (const c of codes) {
+    const a = vals(c); if (a.some(v => v == null)) continue;
+    const m = a.reduce((s, v) => s + v, 0) / n, sd = Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / n);
+    if (sd > 0) cols.push({c, z: a.map(v => (v - m) / sd)});
+  }
+  const p = cols.length; if (p < 3) return S.pcaCache = {key, p, ok: false};
+  const G = Array.from({length: n}, (_, i) => Float64Array.from({length: n}, (_, j) => { let s = 0; for (const k of cols) s += k.z[i] * k.z[j]; return s; }));
+  const e = eigSym(G, n), tot = e.val.reduce((s, v) => s + Math.max(v, 0), 0);
+  const comps = [0, 1, 2].map(k => {
+    let sc = e.vec[k].map(v => v * Math.sqrt(Math.max(e.val[k], 0)));
+    const load = cols.map(c => ({c: c.c, r: pearson(c.z, sc).r}));
+    if (load.reduce((s, o) => s + o.r, 0) < 0) { sc = sc.map(v => -v); load.forEach(o => o.r = -o.r); }
+    return {score: sc, load: load.sort((a, b) => b.r - a.r), ex: e.val[k] / tot};
+  });
+  return S.pcaCache = {key, p, ok: true, comps, cols};
+}
+function similar(i) {
+  const P = computePCA(); if (!P.ok) return [];
+  const d = D.prefs.map((_, j) => j === i ? null : Math.sqrt(P.cols.reduce((s, c) => s + (c.z[i] - c.z[j]) ** 2, 0) / P.p));
+  const mx = Math.max(...d.filter(v => v != null));
+  return d.map((v, j) => ({j, d: v})).filter(o => o.d != null).sort((a, b) => a.d - b.d).slice(0, 6).map(o => ({j: o.j, score: 1 - o.d / mx}));
+}
+
+/* ---------- 部品 ---------- */
+function optHTML(sel, none) {
+  let h = none ? `<option value="">${none}</option>` : "";
+  for (const [k, name] of Object.entries(D.cats)) {
+    const items = D.vars.filter(v => v.cat === k); if (!items.length) continue;
+    h += `<optgroup label="${name}">` + items.map(v => `<option value="${v.code}" ${v.code === sel ? "selected" : ""}>${v.code}　${esc(v.label)}</option>`).join("") + `</optgroup>`;
+  }
+  return h;
+}
+function chipsHTML() {
+  return `<span>地方で絞り込む</span>` + D.region_names.map(r => `<button class="chip" data-r="${r}" aria-pressed="${S.region === r}">${r}</button>`).join("");
+}
+function bindChips() {
+  document.querySelectorAll(".chips").forEach(box => { box.innerHTML = chipsHTML(); box.onclick = e => { const b = e.target.closest(".chip"); if (b) { S.region = S.region === b.dataset.r ? null : b.dataset.r; render(); } }; });
+}
+const dimOf = i => S.region && regionOf(i) !== S.region;
+function bindTip(svg, tip, html) {
+  svg.onmousemove = e => {
+    const g = e.target.closest("[data-i]"); if (!g) { tip.style.opacity = 0; return; }
+    const r = svg.parentElement.getBoundingClientRect();
+    tip.innerHTML = html(+g.dataset.i); tip.style.opacity = 1;
+    tip.style.left = Math.min(e.clientX - r.left + 14, r.width - 230) + "px"; tip.style.top = (e.clientY - r.top + 14) + "px";
+  };
+  svg.onmouseleave = () => tip.style.opacity = 0;
+}
+function pick(i) { S.pref = i; render(); }
+function axisTicks(lo, hi, n) {
+  const st = (hi - lo) / n, mag = Math.pow(10, Math.floor(Math.log10(st))), k = [1, 2, 5, 10].find(f => f * mag >= st) * mag, o = [];
+  for (let t = Math.ceil(lo / k) * k; t <= hi + 1e-9; t += k) o.push(+t.toFixed(10)); return o;
+}
+function dims() { return [S.x, S.y, S.tab === "3d" && S.mode3 === "vars" ? S.z : "", S.size, S.color].filter((c, i, a) => c && a.indexOf(c) === i); }
+
+/* ---------- ① 散布図 ---------- */
+function renderScatter() {
+  const xs = vals(S.x), ys = vals(S.y), W = 800, H = 520, m = {l: 64, r: 28, t: 14, b: 54};
+  const [ax0, ax1] = range(xs), [ay0, ay1] = range(ys), px = (ax1 - ax0) * .07 || 1, py = (ay1 - ay0) * .09 || 1;
+  const x0 = ax0 - px, x1 = ax1 + px, y0 = ay0 - py, y1 = ay1 + py;
+  const sx = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), sy = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  const sz = S.size ? norm(vals(S.size)) : null, cl = S.color ? norm(vals(S.color)) : null;
+  let g = "";
+  axisTicks(x0, x1, 6).forEach(t => g += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--grid)"/><text x="${sx(t)}" y="${H - m.b + 18}" text-anchor="middle" font-size="12" fill="var(--muted)">${t}</text>`);
+  axisTicks(y0, y1, 5).forEach(t => g += `<line y1="${sy(t)}" y2="${sy(t)}" x1="${m.l}" x2="${W - m.r}" stroke="var(--grid)"/><text x="${m.l - 8}" y="${sy(t) + 4}" text-anchor="end" font-size="12" fill="var(--muted)">${t}</text>`);
+  g += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--axis)"/>`;
+  const p = pearson(xs, ys);
+  if (!isNaN(p.r)) { const b = p.sxy / p.sxx, a = p.mb - b * p.ma; g += `<line x1="${sx(ax0)}" y1="${sy(a + b * ax0)}" x2="${sx(ax1)}" y2="${sy(a + b * ax1)}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="5 4" opacity=".7"/>`; }
+  // 外れ値にラベル(中心からの距離が大きい上位)
+  const nx = norm(xs), ny = norm(ys);
+  const far = new Set(D.prefs.map((_, i) => i).filter(i => nx[i] != null && ny[i] != null).sort((a, b) => ((nx[b] - .5) ** 2 + (ny[b] - .5) ** 2) - ((nx[a] - .5) ** 2 + (ny[a] - .5) ** 2)).slice(0, 6));
+  const order = D.prefs.map((_, i) => i).filter(i => xs[i] != null && ys[i] != null).sort((a, b) => (a === S.pref) - (b === S.pref) || (a === S.cmp) - (b === S.cmp));
+  for (const i of order) {
+    const sel = i === S.pref, cmp = i === S.cmp, r = (sz ? 3.5 + 11 * Math.sqrt(sz[i] ?? 0) : 5.5) * (sel || cmp ? 1.25 : 1);
+    const fill = sel ? "var(--s2)" : cmp ? "var(--s3)" : cl ? seq(cl[i] ?? 0) : "var(--dot)";
+    const lab = sel || cmp || far.has(i);
+    g += `<g data-i="${i}" class="pt" style="cursor:pointer" opacity="${dimOf(i) ? .16 : 1}"><circle cx="${sx(xs[i])}" cy="${sy(ys[i])}" r="${r}" fill="${fill}" fill-opacity="${sel || cmp ? 1 : .88}" stroke="var(--surface)" stroke-width="1.8"/>` +
+      (lab ? `<text x="${sx(xs[i]) + r + 4}" y="${sy(ys[i]) + 4}" font-size="${sel || cmp ? 14 : 11.5}" font-weight="${sel || cmp ? 700 : 400}" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${sh(D.prefs[i])}</text>` : "") + `</g>`;
+  }
+  g += `<text x="${(W + m.l - m.r) / 2}" y="${H - 10}" text-anchor="middle" font-size="13" fill="var(--ink2)">${S.x}　${esc(trunc(label(S.x), 40))}</text>`;
+  g += `<text transform="translate(15 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--ink2)">${S.y}　${esc(trunc(label(S.y), 36))}</text>`;
+  $("plot").innerHTML = g;
+  $("plot").onclick = e => { const el = e.target.closest("[data-i]"); if (el) pick(+el.dataset.i); };
+  bindTip($("plot"), $("tip1"), i => `<b>${D.prefs[i]}</b>` + dims().map(c => `<br>${esc(trunc(label(c), 22))}: ${fmt(vals(c)[i], 2)}`).join(""));
+  const [lo, hi] = isNaN(p.r) ? [NaN, NaN] : ci(p.r, p.n);
+  $("verdict").innerHTML = isNaN(p.r) ? "計算できません" : `<b class="t">${describe(p.r, lo, hi)}</b><div class="sub">相関係数 r = <b>${p.r.toFixed(2)}</b>(${p.n}県、95%の幅 ${lo.toFixed(2)} 〜 ${hi.toFixed(2)})。r は −1〜+1。+1 に近いほど同じ向きに動き、0 は無関係、マイナスは逆向きです。</div>`;
+  $("keys").innerHTML = (S.size ? `<span>円の大きさ: ${esc(trunc(label(S.size), 24))}(小 → 大)</span>` : "") +
+    (S.color ? `<span>色: ${esc(trunc(label(S.color), 24))}(低<i class="ramp" style="background:${rampCss()}"></i>高)</span>` : "") +
+    `<span><i class="dot" style="background:var(--s2)"></i>選んだ県</span>` + (S.cmp != null ? `<span><i class="dot" style="background:var(--s3)"></i>比べる県</span>` : "");
+}
+function renderRank() {
+  document.querySelectorAll("#rankSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.rank));
+  const xs = vals(S.x), cr = (D.corr[S.x] || {})[S.sex];
+  let list = D.vars.filter(v => v.code !== S.x).map(v => ({v, r: pearson(xs, vals(v.code)).r})).filter(o => !isNaN(o.r) && (S.rank === "pos" ? o.r > 0 : o.r < 0));
+  list.sort((a, b) => S.rank === "pos" ? b.r - a.r : a.r - b.r); list = list.slice(0, 25);
+  const tag = c => { if (!cr || !cr[c]) return ""; const o = cr[c]; return (o.pw ? `<span class="tag">同じ調査の一部</span>` : "") + (o.sig ? `<span class="tag ok">補正後も有意</span>` : o.raw ? `<span class="tag">補正前のみ</span>` : `<span class="tag">有意でない</span>`); };
+  $("rankTbl").innerHTML = `<tr><th>項目(クリックで縦軸に)</th><th>r</th><th>判定</th></tr>` +
+    (list.map(o => `<tr data-c="${o.v.code}" class="${o.v.code === S.y ? "sel" : ""}"><td>${o.v.code}　${esc(o.v.label)}</td><td>${o.r.toFixed(2)}</td><td style="text-align:left">${tag(o.v.code)}</td></tr>`).join("") || `<tr><td colspan="3">該当する項目がありません</td></tr>`);
+  $("rankTbl").onclick = e => { const tr = e.target.closest("tr[data-c]"); if (tr) { S.y = tr.dataset.c; $("ySel").value = S.y; render(); } };
+}
+
+/* ---------- ② 県の地図 ---------- */
+function renderPCA() {
+  const P = computePCA();
+  if (!P.ok) { $("pca").innerHTML = `<text x="40" y="60" fill="var(--ink2)">使える項目が足りません。分野を増やしてください。</text>`; $("loads").innerHTML = ""; return; }
+  const [A, B] = P.comps, W = 800, H = 520, m = {l: 40, r: 30, t: 20, b: 44};
+  const [a0, a1] = range(A.score), [b0, b1] = range(B.score), pa = (a1 - a0) * .08, pb = (b1 - b0) * .1;
+  const sx = v => m.l + (v - a0 + pa) / (a1 - a0 + 2 * pa) * (W - m.l - m.r), sy = v => H - m.b - (v - b0 + pb) / (b1 - b0 + 2 * pb) * (H - m.t - m.b);
+  const cl = norm(vals(S.pcaColor));
+  let g = `<line x1="${sx(0)}" x2="${sx(0)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)"/><line y1="${sy(0)}" y2="${sy(0)}" x1="${m.l}" x2="${W - m.r}" stroke="var(--axis)"/>`;
+  const order = D.prefs.map((_, i) => i).sort((a, b) => (a === S.pref) - (b === S.pref) || (a === S.cmp) - (b === S.cmp));
+  for (const i of order) {
+    const sel = i === S.pref, cmp = i === S.cmp, fill = sel ? "var(--s2)" : cmp ? "var(--s3)" : seq(cl[i] ?? 0);
+    g += `<g data-i="${i}" class="pt" style="cursor:pointer" opacity="${dimOf(i) ? .16 : 1}"><circle cx="${sx(A.score[i])}" cy="${sy(B.score[i])}" r="${sel || cmp ? 8 : 6}" fill="${fill}" stroke="var(--surface)" stroke-width="1.8"/>` +
+      `<text x="${sx(A.score[i]) + 9}" y="${sy(B.score[i]) + 4}" font-size="${sel || cmp ? 14 : 10.5}" font-weight="${sel || cmp ? 700 : 400}" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${sh(D.prefs[i])}</text></g>`;
+  }
+  g += `<text x="${(W + m.l - m.r) / 2}" y="${H - 10}" text-anchor="middle" font-size="13" fill="var(--ink2)">← 第1軸(全体の違いの ${(A.ex * 100).toFixed(0)}%を説明) →</text>`;
+  g += `<text transform="translate(14 ${(H - m.b + m.t) / 2}) rotate(-90)" text-anchor="middle" font-size="13" fill="var(--ink2)">← 第2軸(${(B.ex * 100).toFixed(0)}%) →</text>`;
+  $("pca").innerHTML = g;
+  $("pca").onclick = e => { const el = e.target.closest("[data-i]"); if (el) pick(+el.dataset.i); };
+  bindTip($("pca"), $("tip2"), i => `<b>${D.prefs[i]}</b><br>${esc(trunc(label(S.pcaColor), 22))}: ${fmt(vals(S.pcaColor)[i], 2)}`);
+  $("pcaKeys").innerHTML = `<span>色: ${esc(trunc(label(S.pcaColor), 26))}(低<i class="ramp" style="background:${rampCss()}"></i>高)</span><span>${P.p}項目から作成</span>`;
+  const lb = (comp, nm) => {
+    const top = comp.load.slice(0, 6), bot = comp.load.slice(-6).reverse();
+    const row = o => `<button data-c="${o.c}" title="${esc(label(o.c))}">${esc(trunc(label(o.c), 20))}</button><div class="lb"><i style="${o.r >= 0 ? `left:50%;width:${o.r * 50}%;background:var(--pos)` : `right:50%;width:${-o.r * 50}%;background:var(--neg)`}"></i></div>`;
+    return `<div><div style="font-weight:600;margin-bottom:4px">${nm}</div><div class="loads">${top.map(row).join("")}<div style="grid-column:1/-1;color:var(--muted);font-size:11px">⋯ 反対側 ⋯</div>${bot.map(row).join("")}</div></div>`;
+  };
+  $("loads").innerHTML = lb(A, "第1軸 ― 上: 右の県ほど高い項目 ／ 下: 左の県ほど高い項目") + lb(B, "第2軸 ― 上: 上の県ほど高い項目 ／ 下: 下の県ほど高い項目");
+  $("loads").onclick = e => { const b = e.target.closest("button[data-c]"); if (b) { S.pcaColor = b.dataset.c; $("pcaColSel").value = S.pcaColor; render(); } };
+  $("pcaNote").textContent = "棒は、その項目と軸の相関です(赤=軸が大きい県ほど高い、青=低い)。項目名をクリックすると、地図の色がその項目に変わります。似た項目が多い分野ほど、地図への影響が大きくなります。";
+}
+
+/* ---------- ② 立体(3D) ---------- */
+const V3 = {yaw: .75, pitch: .42, zoom: 1, auto: false, drop: true, all: false, raf: 0, tw: 0, ax: null};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function axes3() {
+  if (S.mode3 === "pca") {
+    const P = computePCA(); if (!P.ok) return null;
+    return {names: P.comps.map((c, k) => `第${k + 1}軸(${(c.ex * 100).toFixed(0)}%)`), short: ["第1軸", "第2軸", "第3軸"], v: P.comps.map(c => c.score), color: vals(S.pcaColor), colorCode: S.pcaColor, size: null};
+  }
+  return {names: [S.x, S.y, S.z].map(c => `${c} ${trunc(label(c), 14)}`), short: [S.x, S.y, S.z].map(c => trunc(label(c), 12)), v: [vals(S.x), vals(S.y), vals(S.z)], color: S.color ? vals(S.color) : vals(S.y), colorCode: S.color || S.y, colorAuto: !S.color, size: S.size ? norm(vals(S.size)) : null};
+}
+function proj(p, W, H) {
+  const cy = Math.cos(V3.yaw), sy = Math.sin(V3.yaw), cp = Math.cos(V3.pitch), sp = Math.sin(V3.pitch);
+  const x1 = p[0] * cy + p[2] * sy, z1 = -p[0] * sy + p[2] * cy;
+  const y2 = p[1] * cp + z1 * sp, z2 = -p[1] * sp + z1 * cp;
+  const f = 4.2 / (4.2 + z2), K = Math.min(W, H) * .235 * V3.zoom;
+  return {x: W / 2 + x1 * K * f, y: H / 2 - 4 - y2 * K * f, z: z2, f};
+}
+function render3D() {
+  document.querySelectorAll("#mode3 button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === S.mode3));
+  $("c3vars").hidden = S.mode3 !== "vars"; $("c3pca").hidden = S.mode3 !== "pca";
+  V3.ax = axes3(); draw3();
+}
+function draw3() {
+  const A = V3.ax, W = 800, H = 620; if (!A) { $("v3").innerHTML = `<text x="40" y="60" fill="var(--ink2)">使える項目が足りません</text>`; return; }
+  const rg = A.v.map(range), N = A.v.map((a, k) => norm(a).map(t => t == null ? null : t * 2 - 1));
+  const P = (a, b, c) => proj([a, b, c], W, H);
+  const ticks = rg.map(([lo, hi]) => axisTicks(lo, hi, 4).filter(t => t >= lo && t <= hi));
+  const pos = (k, t) => (t - rg[k][0]) / ((rg[k][1] - rg[k][0]) || 1) * 2 - 1;
+  let g = "";
+  // 床のグリッド(y=-1)
+  ticks[0].forEach(t => { const u = pos(0, t), a = P(u, -1, -1), b = P(u, -1, 1); g += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--grid)"/>`; });
+  ticks[2].forEach(t => { const u = pos(2, t), a = P(-1, -1, u), b = P(1, -1, u); g += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--grid)"/>`; });
+  // 箱の辺
+  const C = [-1, 1], edges = [];
+  for (const a of C) for (const b of C) { edges.push([[-1, a, b], [1, a, b]], [[a, -1, b], [a, 1, b]], [[a, b, -1], [a, b, 1]]); }
+  edges.forEach(([u, v]) => { const a = P(...u), b = P(...v); g += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="var(--axis)" stroke-width="1"/>`; });
+  // 軸の目盛り: 手前の辺に置く
+  const zNear = P(0, -1, -1).z < P(0, -1, 1).z ? -1 : 1, xNear = P(-1, -1, 0).z < P(1, -1, 0).z ? -1 : 1;
+  const corner = [[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([a, b]) => ({a, b, p: P(a, 0, b)})).sort((m, n) => m.p.x - n.p.x)[0];
+  const txt = (p, t, anchor, dx = 0, dy = 0, sz = 11, col = "var(--muted)") => `<text x="${p.x + dx}" y="${p.y + dy}" text-anchor="${anchor}" font-size="${sz}" fill="${col}">${t}</text>`;
+  ticks[0].forEach(t => g += txt(P(pos(0, t), -1, zNear * 1.12), t, "middle", 0, 12));
+  ticks[2].forEach(t => g += txt(P(xNear * 1.12, -1, pos(2, t)), t, "middle", xNear > 0 ? 8 : -8, 4));
+  ticks[1].forEach(t => g += txt(P(corner.a * 1.1, pos(1, t), corner.b * 1.1), t, "end", -4, 4));
+  const nm = (p, t, anchor, dy) => `<text x="${p.x}" y="${p.y + dy}" text-anchor="${anchor}" font-size="13" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="4">${esc(t)}</text>`;
+  g += nm(P(0, -1, zNear * 1.12), "X: " + A.short[0], "middle", 34);
+  g += nm(P(xNear * 1.12, -1, 0), "Z: " + A.short[2], xNear > 0 ? "start" : "end", 30);
+  g += nm(P(corner.a * 1.1, 1.18, corner.b * 1.1), "Y: " + A.short[1], "middle", 0);
+  // 点
+  const sz = A.size, cl = A.color ? norm(A.color) : null, n = D.prefs.length;
+  const pts = D.prefs.map((_, i) => ({i, p: N.map(a => a[i])})).filter(o => o.p.every(v => v != null)).map(o => ({i: o.i, p: o.p, q: P(...o.p), fl: P(o.p[0], -1, o.p[2])}));
+  pts.sort((a, b) => b.q.z - a.q.z);
+  const far = new Set([...pts].sort((a, b) => Math.hypot(...b.p) - Math.hypot(...a.p)).slice(0, 6).map(o => o.i));
+  let top = "";
+  for (const o of pts) {
+    const sel = o.i === S.pref, cmp = o.i === S.cmp, dim = dimOf(o.i);
+    const r = (sz ? 3.5 + 10 * Math.sqrt(sz[o.i] ?? 0) : 6) * o.q.f * (sel || cmp ? 1.25 : 1);
+    const fill = sel ? "var(--s2)" : cmp ? "var(--s3)" : cl ? seq(cl[o.i] ?? 0) : "var(--dot)";
+    const depth = clamp((1.75 - o.q.z) / 3.5, 0, 1), op = dim ? .12 : sel || cmp ? 1 : .5 + .5 * depth;
+    const lab = V3.all || sel || cmp || far.has(o.i);
+    const el = `<g data-i="${o.i}" style="cursor:pointer" opacity="${op}">` +
+      (V3.drop ? `<line x1="${o.q.x}" y1="${o.q.y}" x2="${o.fl.x}" y2="${o.fl.y}" stroke="var(--ink2)" stroke-opacity=".35" stroke-width="1"/><circle cx="${o.fl.x}" cy="${o.fl.y}" r="2.2" fill="var(--ink2)" fill-opacity=".4"/>` : "") +
+      `<circle cx="${o.q.x}" cy="${o.q.y}" r="${r}" fill="${fill}" stroke="var(--surface)" stroke-width="1.6"/>` +
+      (lab ? `<text x="${o.q.x + r + 4}" y="${o.q.y + 4}" font-size="${sel || cmp ? 14 : 11}" font-weight="${sel || cmp ? 700 : 400}" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="3">${sh(D.prefs[o.i])}</text>` : "") + `</g>`;
+    if (sel || cmp) top += el; else g += el;
+  }
+  $("v3").innerHTML = g + top;
+  $("keys3").innerHTML = `<span><b>X</b> ${esc(A.names[0])}</span><span><b>Y</b> ${esc(A.names[1])}</span><span><b>Z</b> ${esc(A.names[2])}</span>` +
+    (sz ? `<span>円の大きさ: ${esc(trunc(label(S.size), 18))}</span>` : "") +
+    (A.color ? `<span>色: ${A.colorAuto ? "縦軸(Y)と同じ(未指定のため)" : esc(trunc(label(A.colorCode), 18))}(低<i class="ramp" style="background:${rampCss()}"></i>高)</span>` : "") +
+    `<span><i class="dot" style="background:var(--s2)"></i>選んだ県</span>` + (S.cmp != null ? `<span><i class="dot" style="background:var(--s3)"></i>比べる県</span>` : "");
+}
+function tween3(yaw, pitch) {
+  cancelAnimationFrame(V3.tw); V3.auto = false; syncAuto();
+  let dy = (yaw - V3.yaw) % (2 * Math.PI); if (dy > Math.PI) dy -= 2 * Math.PI; if (dy < -Math.PI) dy += 2 * Math.PI;
+  if (REDUCED) { V3.yaw += dy; V3.pitch = pitch; draw3(); return; }
+  const y0 = V3.yaw, p0 = V3.pitch, t0 = performance.now();
+  const step = now => { const t = clamp((now - t0) / 450, 0, 1), e = 1 - Math.pow(1 - t, 3); V3.yaw = y0 + dy * e; V3.pitch = p0 + (pitch - p0) * e; draw3(); if (t < 1) V3.tw = requestAnimationFrame(step); };
+  V3.tw = requestAnimationFrame(step);
+}
+function syncAuto() { $("autoBtn").setAttribute("aria-pressed", V3.auto); }
+function spin() {
+  if (!V3.auto || S.tab !== "3d") { V3.raf = 0; return; }
+  V3.yaw += .006; draw3(); V3.raf = requestAnimationFrame(spin);
+}
+function init3D() {
+  const sv = $("v3"); let drag = null;
+  sv.addEventListener("pointerdown", e => { try { sv.setPointerCapture(e.pointerId); } catch (_) {} cancelAnimationFrame(V3.tw); V3.auto = false; syncAuto(); const g = e.target.closest("[data-i]"); drag = {x: e.clientX, y: e.clientY, moved: 0, i: g ? +g.dataset.i : null}; $("tip4").style.opacity = 0; });
+  sv.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved > 4) { V3.yaw += dx * .008; V3.pitch = clamp(V3.pitch + dy * .008, -Math.PI / 2, Math.PI / 2); draw3(); }
+  });
+  sv.addEventListener("pointerup", () => { if (drag && drag.moved < 5 && drag.i != null) pick(drag.i); drag = null; });
+  sv.addEventListener("pointercancel", () => drag = null);
+  sv.addEventListener("wheel", e => { e.preventDefault(); V3.zoom = clamp(V3.zoom * (e.deltaY < 0 ? 1.1 : .9), .5, 2.6); draw3(); }, {passive: false});
+  sv.addEventListener("keydown", e => {
+    const k = e.key; let used = true;
+    if (k === "ArrowLeft") V3.yaw -= .1; else if (k === "ArrowRight") V3.yaw += .1;
+    else if (k === "ArrowUp") V3.pitch = clamp(V3.pitch - .1, -Math.PI / 2, Math.PI / 2); else if (k === "ArrowDown") V3.pitch = clamp(V3.pitch + .1, -Math.PI / 2, Math.PI / 2);
+    else if (k === "+" || k === "=") V3.zoom = clamp(V3.zoom * 1.1, .5, 2.6); else if (k === "-") V3.zoom = clamp(V3.zoom * .9, .5, 2.6); else used = false;
+    if (used) { e.preventDefault(); draw3(); }
+  });
+  bindTip(sv, $("tip4"), i => { const A = V3.ax; return `<b>${D.prefs[i]}</b>` + A.v.map((a, k) => `<br>${esc(trunc(A.short[k], 14))}: ${fmt(a[i], 2)}`).join(""); });
+  const views = {iso: [.75, .42], front: [0, 0], top: [0, Math.PI / 2], side: [Math.PI / 2, 0]};
+  document.querySelectorAll("#v-3d [data-v]").forEach(b => b.onclick = () => tween3(...views[b.dataset.v]));
+  $("autoBtn").onclick = () => { V3.auto = !V3.auto; syncAuto(); if (V3.auto && !V3.raf) V3.raf = requestAnimationFrame(spin); };
+  $("dropBtn").onclick = e => { V3.drop = !V3.drop; e.currentTarget.setAttribute("aria-pressed", V3.drop); draw3(); };
+  $("allBtn").onclick = e => { V3.all = !V3.all; e.currentTarget.setAttribute("aria-pressed", V3.all); draw3(); };
+  $("mode3").onclick = e => { const b = e.target.closest("button[data-m]"); if (b) { S.mode3 = b.dataset.m; render(); } };
+  $("x3Sel").onchange = e => { S.x = e.target.value; render(); };
+  $("y3Sel").onchange = e => { S.y = e.target.value; render(); };
+  $("z3Sel").onchange = e => { S.z = e.target.value; render(); };
+  $("size3Sel").onchange = e => { S.size = e.target.value; render(); };
+  $("col3Sel").onchange = e => { S.color = e.target.value; render(); };
+  $("pcaCol3Sel").onchange = e => { S.pcaColor = e.target.value; render(); };
+}
+
+/* ---------- ③ 平行座標・ヒートマップ ---------- */
+function renderPar() {
+  const W = 800, H = 460, m = {l: 40, r: 40, t: 70, b: 34}, n = S.axes.length;
+  if (n < 2) { $("par").innerHTML = `<text x="40" y="60" fill="var(--ink2)">2項目以上選んでください</text>`; return; }
+  const px = i => m.l + i * (W - m.l - m.r) / (n - 1), data = S.axes.map(c => ({c, v: vals(c), nv: norm(vals(c)), rg: range(vals(c))}));
+  const py = t => H - m.b - t * (H - m.t - m.b);
+  let g = "";
+  data.forEach((d, k) => {
+    g += `<line x1="${px(k)}" x2="${px(k)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)"/>` +
+      `<text x="${px(k)}" y="${m.t - 38}" text-anchor="middle" font-size="12" fill="var(--ink)"><title>${esc(label(d.c))}</title>${esc(trunc(label(d.c), 9))}</text>` +
+      `<text x="${px(k)}" y="${m.t - 22}" text-anchor="middle" font-size="11" fill="var(--muted)">${d.c}</text>` +
+      `<text class="rm" data-c="${d.c}" x="${px(k)}" y="${m.t - 6}" text-anchor="middle" font-size="12" fill="var(--muted)" style="cursor:pointer">× 外す</text>` +
+      `<text x="${px(k) + 5}" y="${m.t + 10}" font-size="10.5" fill="var(--muted)">${fmt(d.rg[1], 1)}</text><text x="${px(k) + 5}" y="${H - m.b - 3}" font-size="10.5" fill="var(--muted)">${fmt(d.rg[0], 1)}</text>`;
+  });
+  const path = i => data.map((d, k) => d.nv[i] == null ? null : `${k ? "L" : "M"}${px(k)},${py(d.nv[i])}`).filter(Boolean).join("");
+  const idx = D.prefs.map((_, i) => i).sort((a, b) => (a === S.pref) - (b === S.pref) || (a === S.cmp) - (b === S.cmp));
+  for (const i of idx) {
+    const sel = i === S.pref, cmp = i === S.cmp, hl = S.region && regionOf(i) === S.region;
+    g += `<g data-i="${i}" style="cursor:pointer"><path d="${path(i)}" fill="none" stroke="${sel ? "var(--s2)" : cmp ? "var(--s3)" : hl ? "var(--s1)" : "var(--dot)"}" stroke-width="${sel || cmp ? 3 : hl ? 1.8 : 1.2}" opacity="${sel || cmp ? 1 : dimOf(i) ? .1 : hl ? .9 : .5}" stroke-linejoin="round"/><path d="${path(i)}" fill="none" stroke="transparent" stroke-width="9"/></g>`;
+  }
+  $("par").innerHTML = g;
+  $("par").onclick = e => {
+    const rm = e.target.closest(".rm"); if (rm) { S.axes = S.axes.filter(c => c !== rm.dataset.c); render(); return; }
+    const el = e.target.closest("[data-i]"); if (el) pick(+el.dataset.i);
+  };
+  bindTip($("par"), $("tip3"), i => `<b>${D.prefs[i]}</b>` + S.axes.slice(0, 7).map(c => `<br>${esc(trunc(label(c), 14))}: ${fmt(vals(c)[i], 1)}`).join(""));
+  // ヒートマップ
+  const hw = 800, L = 150, T = 86, cell = Math.min(52, (hw - L - 10) / n), col = r => {
+    const a = Math.min(1, Math.abs(r)), base = r >= 0 ? "var(--pos)" : "var(--neg)";
+    return `color-mix(in srgb, ${base} ${Math.round(a * 100)}%, var(--mid))`;
+  };
+  let h = "";
+  S.axes.forEach((c, k) => {
+    h += `<text transform="translate(${L + k * cell + cell / 2} ${T - 6}) rotate(-35)" font-size="11" fill="var(--ink2)">${esc(trunc(label(c), 10))}</text>`;
+    h += `<text x="${L - 8}" y="${T + k * cell + cell / 2 + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${esc(trunc(label(c), 12))}</text>`;
+  });
+  S.axes.forEach((a, i) => S.axes.forEach((b, j) => {
+    const r = i === j ? 1 : pearson(vals(a), vals(b)).r;
+    h += `<g class="hc" data-a="${a}" data-b="${b}" style="cursor:pointer"><title>${esc(label(a))} × ${esc(label(b))}: r=${r.toFixed(2)}</title><rect x="${L + j * cell}" y="${T + i * cell}" width="${cell - 2}" height="${cell - 2}" rx="3" fill="${col(r)}"/><text x="${L + j * cell + cell / 2 - 1}" y="${T + i * cell + cell / 2 + 3}" text-anchor="middle" font-size="11" fill="${Math.abs(r) > .62 ? "#fff" : "var(--ink)"}">${r.toFixed(2)}</text></g>`;
+  }));
+  $("heat").setAttribute("viewBox", `0 0 ${hw} ${T + n * cell + 6}`);
+  $("heat").innerHTML = h;
+  $("heat").onclick = e => { const c = e.target.closest(".hc"); if (c && c.dataset.a !== c.dataset.b) { S.x = c.dataset.a; S.y = c.dataset.b; S.tab = "scatter"; syncSelects(); render(); } };
+}
+
+/* ---------- ④ 表 ---------- */
+function tableRows() {
+  const cs = dims(), rk = cs.map(c => ranks(vals(c)));
+  return D.prefs.map((p, i) => ({i, p, reg: regionOf(i), v: cs.map(c => vals(c)[i]), r: cs.map((_, k) => rk[k][i])}));
+}
+function renderTable() {
+  const cs = dims(); let rows = tableRows();
+  const k = S.sortKey, dir = S.sortDir;
+  rows.sort((a, b) => k === "p" ? -dir * (a.i - b.i) : k === "reg" ? 0 : dir * (((a.v[+k.slice(1)] ?? -1e9)) - (b.v[+k.slice(1)] ?? -1e9)));
+  const hd = cs.map((c, j) => `<th data-k="v${j}">${esc(trunc(label(c), 14))}</th><th>順位</th>`).join("");
+  $("prefTbl").innerHTML = `<tr><th data-k="p">県</th><th>地方</th>${hd}</tr>` + rows.map(r => `<tr data-i="${r.i}" class="${r.i === S.pref ? "sel" : ""}"><td>${r.p}</td><td>${r.reg}</td>${r.v.map((v, j) => `<td>${fmt(v, 1)}</td><td>${r.r[j] ?? "—"}</td>`).join("")}</tr>`).join("");
+  $("prefTbl").onclick = e => {
+    const th = e.target.closest("th[data-k]"); if (th) { const nk = th.dataset.k; if (S.sortKey === nk) S.sortDir *= -1; else { S.sortKey = nk; S.sortDir = -1; } renderTable(); return; }
+    const tr = e.target.closest("tr[data-i]"); if (tr) pick(+tr.dataset.i);
+  };
+}
+function csv() {
+  const cs = dims(), rows = tableRows();
+  const t = ["県,地方," + cs.map(c => `"${label(c)}","${label(c)}の順位"`).join(",")].concat(rows.map(r => `${r.p},${r.reg},` + r.v.map((v, j) => `${v ?? ""},${r.r[j] ?? ""}`).join(","))).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + t], {type: "text/csv"})); a.download = "県別データ.csv"; a.click();
+}
+
+/* ---------- 右ペイン ---------- */
+function renderInsp() {
+  const opt = sel => `<option value="">(選ばない)</option>` + D.prefs.map((p, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${p}</option>`).join("");
+  let h = `<h2>選んだ県</h2><div class="who"><select id="prefSel" aria-label="県を選ぶ">${opt(S.pref)}</select></div>`;
+  if (S.pref == null) h += `<p class="meta">グラフの点・線・表の行をクリックするか、上のリストで県を選んでください。</p>`;
+  else {
+    const i = S.pref;
+    h += `<div class="name"><i class="dot" style="background:var(--s2)"></i>${D.prefs[i]}</div><div class="meta">${regionOf(i)}地方・${D.sexes.find(s => s.key === S.sex).label}</div>`;
+    const rows = [...dims(), ...((S.tab === "pca" || (S.tab === "3d" && S.mode3 === "pca")) && S.pcaColor ? [S.pcaColor] : [])].filter((c, k, a) => a.indexOf(c) === k);
+    for (const c of rows) {
+      const a = vals(c), r = ranks(a), ok = a.filter(v => v != null), mean = ok.reduce((s, v) => s + v, 0) / ok.length, rk = r[i];
+      const pos = rk == null ? null : 6 + (47 - rk) / 46 * 188;
+      h += `<div class="row"><div class="l">${esc(trunc(label(c), 30))}</div><div class="v"><b>${fmt(a[i], 1)}</b><span>47県中 ${rk ?? "—"}位 ／ 平均 ${fmt(mean, 1)}</span></div>` +
+        `<svg class="strip" viewBox="0 0 200 14" aria-hidden="true"><line x1="6" x2="194" y1="7" y2="7" stroke="var(--axis)" stroke-width="2" stroke-linecap="round"/>${pos == null ? "" : `<circle cx="${pos}" cy="7" r="5" fill="var(--s2)" stroke="var(--surface)" stroke-width="1.5"/>`}<text x="0" y="14" font-size="0"></text></svg></div>`;
+    }
+    if (S.tab === "scatter") {
+      const xs = vals(S.x), ys = vals(S.y), all = pearson(xs, ys).r, wo = pearson(xs.filter((_, k) => k !== i), ys.filter((_, k) => k !== i)).r;
+      if (!isNaN(all)) h += `<div class="row"><div class="l">この県を除いて計算し直すと</div><div class="v"><b>r = ${wo.toFixed(2)}</b><span>全体は ${all.toFixed(2)}(差 ${(wo - all >= 0 ? "+" : "") + (wo - all).toFixed(2)})</span></div></div>`;
+    }
+    const sm = similar(i);
+    if (sm.length) h += `<h2>全体の傾向が似ている県</h2><div class="near">${sm.map(o => `<button data-j="${o.j}">${D.prefs[o.j]}</button><div class="bar" title="似ている度 ${(o.score * 100).toFixed(0)}"><i style="width:${o.score * 100}%"></i></div>`).join("")}</div><p class="meta" style="margin-top:6px">「県の地図」で使う項目の全体で比べた近さです。</p>`;
+  }
+  h += `<h2>比べる県</h2><div class="who"><select id="cmpSel" aria-label="比べる県">${opt(S.cmp)}</select></div>`;
+  if (S.cmp != null && S.pref != null) {
+    h += `<div class="meta"><i class="dot" style="background:var(--s3)"></i>${D.prefs[S.cmp]} と ${D.prefs[S.pref]} の差(選んだ県 − 比べる県)</div>`;
+    h += dims().map(c => { const a = vals(c)[S.pref], b = vals(c)[S.cmp]; return `<div class="row"><div class="l">${esc(trunc(label(c), 30))}</div><div class="v"><b>${a == null || b == null ? "—" : (a - b >= 0 ? "+" : "") + (a - b).toFixed(1)}</b><span>${fmt(a, 1)} − ${fmt(b, 1)}</span></div></div>`; }).join("");
+  }
+  $("insp").innerHTML = h;
+  $("prefSel").onchange = e => { S.pref = e.target.value === "" ? null : +e.target.value; render(); };
+  $("cmpSel").onchange = e => { S.cmp = e.target.value === "" ? null : +e.target.value; render(); };
+  $("insp").querySelectorAll("button[data-j]").forEach(b => b.onclick = () => pick(+b.dataset.j));
+}
+
+/* ---------- 全体 ---------- */
+const TABS = [["scatter", "散布図", "4項目を同時に"], ["3d", "立体(3D)", "3軸で回して見る"], ["pca", "県の地図", "似ている県を近くに"], ["par", "平行座標", "複数項目を横断"], ["table", "表", "数値で確認"]];
+function syncSelects() {
+  $("xSel").innerHTML = optHTML(S.x); $("ySel").innerHTML = optHTML(S.y);
+  $("sizeSel").innerHTML = optHTML(S.size, "(使わない)"); $("colSel").innerHTML = optHTML(S.color, "(使わない)");
+  $("pcaColSel").innerHTML = optHTML(S.pcaColor); $("axAdd").innerHTML = optHTML("", "(項目を選ぶ)");
+  $("sizeSel").value = S.size; $("colSel").value = S.color;
+  $("x3Sel").innerHTML = optHTML(S.x); $("y3Sel").innerHTML = optHTML(S.y); $("z3Sel").innerHTML = optHTML(S.z);
+  $("size3Sel").innerHTML = optHTML(S.size, "(使わない)"); $("col3Sel").innerHTML = optHTML(S.color, "(使わない)"); $("pcaCol3Sel").innerHTML = optHTML(S.pcaColor);
+  $("size3Sel").value = S.size; $("col3Sel").value = S.color;
+}
+function init() {
+  $("tabs").innerHTML = TABS.map(t => `<button role="tab" data-t="${t[0]}">${t[1]}<small>${t[2]}</small></button>`).join("");
+  $("tabs").onclick = e => { const b = e.target.closest("button[data-t]"); if (b) { S.tab = b.dataset.t; syncSelects(); render(); } };
+  $("sexSeg").innerHTML = D.sexes.map(s => `<button data-k="${s.key}">${s.label}</button>`).join("");
+  $("sexSeg").onclick = e => { const b = e.target.closest("button[data-k]"); if (b) { S.sex = b.dataset.k; S.pcaCache = null; render(); } };
+  $("pcaCats").innerHTML = Object.entries(D.cats).map(([k, n]) => `<label><input type="checkbox" data-k="${k}" ${S.pcaCats.has(k) ? "checked" : ""}>${n.replace(/\(.*\)/, "")}</label>`).join("");
+  $("pcaCats").onchange = e => { const k = e.target.dataset.k; e.target.checked ? S.pcaCats.add(k) : S.pcaCats.delete(k); render(); };
+  $("pcaFine").onchange = e => { S.pcaFine = e.target.checked; render(); };
+  syncSelects();
+  $("xSel").onchange = e => { S.x = e.target.value; render(); };
+  $("ySel").onchange = e => { S.y = e.target.value; render(); };
+  $("sizeSel").onchange = e => { S.size = e.target.value; render(); };
+  $("colSel").onchange = e => { S.color = e.target.value; render(); };
+  $("pcaColSel").onchange = e => { S.pcaColor = e.target.value; render(); };
+  $("axAdd").onchange = e => { const c = e.target.value; if (c && !S.axes.includes(c)) S.axes.push(c); e.target.value = ""; render(); };
+  $("axReset").onclick = () => { S.axes = DEF_AXES.filter(has); render(); };
+  $("rankSeg").onclick = e => { const b = e.target.closest("button[data-k]"); if (b) { S.rank = b.dataset.k; renderRank(); } };
+  $("csvBtn").onclick = csv;
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  init3D();
+}
+function render() {
+  document.querySelectorAll("#sexSeg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.k === S.sex));
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.t === S.tab));
+  for (const [k] of TABS) $("v-" + k).hidden = k !== S.tab;
+  bindChips();
+  if (S.tab !== "3d") { V3.auto = false; syncAuto(); }
+  if (S.tab === "scatter") { renderScatter(); renderRank(); }
+  else if (S.tab === "3d") render3D();
+  else if (S.tab === "pca") renderPCA();
+  else if (S.tab === "par") renderPar();
+  else renderTable();
+  renderInsp();
+}
+init(); render();
+</script></body></html>

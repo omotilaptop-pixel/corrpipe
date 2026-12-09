@@ -1,0 +1,8 @@
+# Smart App Control で新しい版の一部DLLがブロックされるため固定(pandas 3.x / scipy 1.18 は不可)
+numpy==2.5.5
+pandas==2.3.3
+scipy==1.16.3
+matplotlib
+openpyxl
+pyyaml
+pytest
