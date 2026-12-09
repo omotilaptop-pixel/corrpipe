@@ -15,7 +15,8 @@ from .output import setup_font
 BLUE, ORANGE, AQUA = "#2a78d6", "#eb6834", "#1baf7a"     # カテゴリ色 slot1-3(散布系で検証済みの3色)
 INK, MUTED, GRID = "#0b0b0b", "#898781", "#e1e0d9"
 SEX_COLOR = {"総数": BLUE, "男": ORANGE, "女": AQUA}
-SET_LABEL = {SET_NONE: "未調整"}
+SET_LABEL = {SET_NONE: "未調整", "demog": "+人口密度・高齢化", "socio": "+所得・大学生比率",
+             "full": "+単独世帯(主モデル)", "full_fac": "+体育施設数", "prelim_mb00": "MB00のみ統制(予備)"}
 
 
 def write_excel(path, res: ConfirmResult) -> None:
@@ -62,6 +63,14 @@ def _style(ax):
     ax.set_axisbelow(True)
 
 
+def _xn(ctx):
+    return ctx.cfg.raw["confirm"]["primary"].get("x_name", ctx.px)
+
+
+def _yn(ctx):
+    return ctx.cfg.raw["confirm"]["primary"].get("y_name", ctx.py)
+
+
 def forest_plot(ctx: Ctx, res: ConfirmResult, path) -> None:
     import matplotlib
     matplotlib.use("Agg")
@@ -83,7 +92,7 @@ def forest_plot(ctx: Ctx, res: ConfirmResult, path) -> None:
     ax.set_yticklabels([SET_LABEL.get(s, s) for s in sets], fontsize=6)
     ax.invert_yaxis()
     ax.set_xlim(-1, 1)
-    ax.set_xlabel(f"{ctx.px} と {ctx.py} の相関(95%CI)  ←負 | 正→", fontsize=6, color=INK)
+    ax.set_xlabel(f"{_xn(ctx)}と{_yn(ctx)}の相関(95%CI)", fontsize=6, color=INK)
     _style(ax)
     ax.legend(fontsize=6, frameon=False, loc="lower left", handletextpad=0.2, borderaxespad=0.2)
     fig.tight_layout(pad=0.4)
@@ -104,10 +113,10 @@ def spec_plot(ctx: Ctx, res: ConfirmResult, path) -> None:
     xs = np.arange(len(a))
     ax.axhline(0, color=MUTED, lw=0.7, ls="--")
     ax.plot(xs, a.r, "o-", ms=2.8, lw=0.8, color=BLUE, mec="#fcfcfb", mew=0.4, label="未調整")
-    ax.plot(xs, b.r, "o-", ms=2.8, lw=0.8, color=ORANGE, mec="#fcfcfb", mew=0.4, label=f"調整({ctx.main_set})")
+    ax.plot(xs, b.r, "o-", ms=2.8, lw=0.8, color=ORANGE, mec="#fcfcfb", mew=0.4, label="調整後(主モデル)")
     ax.set_xticks([])
     ax.set_xlabel(f"スポーツの種目({len(a)}種)を未調整rの順に並べた", fontsize=6, color=INK)
-    ax.set_ylabel(f"{ctx.px} との相関 r(総数)", fontsize=6, color=INK)
+    ax.set_ylabel(f"{_xn(ctx)}との相関 r(総数)", fontsize=6, color=INK)
     ax.set_ylim(-1, 1)
     _style(ax)
     ax.grid(axis="y", color=GRID, lw=0.5)

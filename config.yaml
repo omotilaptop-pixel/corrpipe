@@ -34,7 +34,7 @@ merge:
     sports_fac: "G3102 / A1101 * 100000"        # 10万人当たり社会体育施設数
 
 confirm:
-  primary: {x: MB021, y: MC00, direction: negative}   # 主仮説: PC学習率が高い県ほどスポーツ行動者率が低い
+  primary: {x: MB021, y: MC00, direction: negative, x_name: PC学習率, y_name: スポーツ行動者率}   # 主仮説: PC学習率が高い県ほどスポーツ行動者率が低い
   weights: A1101                                      # WLSの重み(総人口)
   covariate_sets:
     demog: [log_density, aging]
