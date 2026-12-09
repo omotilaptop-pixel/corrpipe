@@ -9,10 +9,13 @@ import time
 from pathlib import Path
 
 from .config import load_config
+from .merge import build_merged
 from .output import scatter_plots, setup_font, write_excel, write_report
 from .pipeline import run_correlations
 from .viewer import write_viewer
 from .ssdse import load_ssdse_d
+from . import confirm_output
+from .confirm import Ctx, run_confirm
 
 
 def _open_in_browser(path: Path) -> None:
@@ -53,6 +56,15 @@ def run(config_path, open_viewer: bool = False) -> int:
     scatter_plots(s, cfg, out)
     write_report(out / "report.md", cfg, res, font is not None)
     viewer = write_viewer(out / "viewer.html", s, cfg, res)
+    if "confirm" in cfg.raw:
+        cres = run_confirm(s, cfg, config_path, out)
+        confirm_output.write_excel(out / "confirm.xlsx", cres)
+        cctx = Ctx(s, cfg, build_merged(cfg.raw["merge"]))
+        confirm_output.forest_plot(cctx, cres, out / "confirm_forest.png")
+        confirm_output.spec_plot(cctx, cres, out / "confirm_spec.png")
+        confirm_output.write_report(out / "confirm_report.md", cctx, cres)
+        for sx, v in cres.verdict.items():
+            log.info("判定 %s: %s", sx, v["判定"])
     log.info("完了 %.1f秒 -> %s", time.time() - t0, out)
     if open_viewer:
         _open_in_browser(viewer.resolve())

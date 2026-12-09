@@ -17,3 +17,32 @@ exclusion:
   min_valid: 40            # 有効値がこれ未満の列は除外(理由はログに記録)
 
 alpha: 0.05
+
+# ---- 確認分析(検定と裏付け)。ここに書いた内容は結果を計算する前に prereg_record.json へ記録される ----
+merge:
+  sources:
+    - name: E
+      path: C:/Users/omoch/Downloads/SSDSE-E-2026.xlsx
+      layout: ssdse_e
+      columns: [A1101, A1303, B1103, C122101, E6302, A810105, A710101, G3102]
+  derived:
+    log_density: "log(A1101 / B1103)"           # 可住地人口密度(対数)
+    aging: "A1303 / A1101 * 100"                # 高齢化率(%)
+    income: "C122101"                           # 1人当たり県民所得
+    univ_rate: "E6302 / A1101 * 1000"           # 人口千人当たり大学学生数
+    single_hh: "A810105 / A710101 * 100"        # 単独世帯率(%)
+    sports_fac: "G3102 / A1101 * 100000"        # 10万人当たり社会体育施設数
+
+confirm:
+  primary: {x: MB021, y: MC00, direction: negative}   # 主仮説: PC学習率が高い県ほどスポーツ行動者率が低い
+  weights: A1101                                      # WLSの重み(総人口)
+  covariate_sets:
+    demog: [log_density, aging]
+    socio: [log_density, aging, income, univ_rate]
+    full: [log_density, aging, income, univ_rate, single_hh]
+    full_fac: [log_density, aging, income, univ_rate, single_hh, sports_fac]   # 感度分析(施設は媒介の可能性)
+    prelim_mb00: [MB00]          # 参考: 予備分析の統制(MB021を含む部分-全体で、悪い統制の疑い)
+  main_set: full
+  equivalence_margin: 0.3
+  explore_regions: [北海道, 東北, 関東, 中部]          # 探索側(東日本)。残りが確認側
+  cluster_bootstrap: 2000
